@@ -17,7 +17,8 @@ WITH latest_snapshots AS (
       WHEN p.provider_project_id IS NOT NULL THEN 'provider_project'
       ELSE 'unattributed' END AS attribution_method,
     e.cost_usd, e.prompt_tokens, e.completion_tokens,
-    e.prompt_tokens + e.completion_tokens AS total_tokens
+    e.prompt_tokens + e.completion_tokens AS total_tokens,
+    e.cached_tokens, 0 AS cache_creation_tokens, e.requests
   FROM current_events e
   LEFT JOIN {{ ref('infra_credential_bindings') }} b
     ON b.vendor=e.vendor AND b.credential_id=e.credential_id
@@ -33,8 +34,9 @@ WITH latest_snapshots AS (
       WHEN 'provider_billed' THEN 'billed_cost' ELSE 'provider_usage' END AS cost_basis,
     'unattributed' AS project,'unattributed' AS service,
     'unattributed' AS environment,'unattributed' AS attribution_method,
-    CAST(cost AS NUMERIC) AS cost_usd,prompt_tokens,completion_tokens,total_tokens
-  FROM {{ ref('fct_llm_usage_daily') }}
+    CAST(cost AS NUMERIC) AS cost_usd,prompt_tokens,completion_tokens,total_tokens,
+    cached_tokens,cache_creation_tokens,requests
+  FROM {{ ref('int_llm_usage_legacy') }}
 )
 SELECT * FROM attributed
 UNION ALL

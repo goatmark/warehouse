@@ -52,14 +52,16 @@ with months as (
     group by 1
 )
 
--- LLM spend + tokens + requests (all vendors).
+-- LLM consumption spend + tokens + requests (all vendors). Receipts are
+-- credit top-ups, not consumption, and would double count.
 , llm as (
     select
-        d as month
+        date_trunc(d, month) as month
         , sum(cost)          as llm_cost
         , sum(total_tokens)  as llm_tokens
         , sum(requests)      as llm_requests
-    from `data-warehouse-475122.data_finance_business.fct_llm_usage_daily`
+    from {{ ref('fct_llm_usage_daily') }}
+    where source = 'api_usage'
     group by 1
 )
 
