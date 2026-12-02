@@ -112,7 +112,18 @@ with src as (
         , {{ is_interaccount('ct.description_clean') }} as is_interaccount
         
         -- Merchant key metadata
-        , coalesce(map.merchant_key, dmt.merchant_key) as merchant_key
+        -- Real-time payment credits all share the same norm15 prefix, so the
+        -- fallback match labels every one of them as a rent reimbursement.
+        -- When no direct map exists, the sender's memo decides instead.
+        , coalesce(
+            map.merchant_key
+            , case
+                when ct.description_lower like '%real time payment credit%'
+                 and regexp_contains(ct.description_lower, r'rmtinf-[^\n]*?flight')
+                    then 'reimbursements_travel'
+              end
+            , dmt.merchant_key
+          ) as merchant_key
         , map.merchant_key merchant_key_raw
         , dmt.merchant_key merchant_key_assigned
     from
@@ -180,7 +191,19 @@ select
     t.transaction_key
 
     -- dimensions
-    , t.date
+    -- Rent reimbursements arrive late in the month for the NEXT month's rent
+    -- (Bilt charges rent on the 1st-2nd). `date` attributes a rent
+    -- reimbursement received on or after the 20th to the first of the
+    -- following month, so each month's rent nets against its own share.
+    -- `posted_date` keeps the bank posting date.
+    , case
+        when t.merchant_key = 'reimbursements_rent'
+         and t.amount > 0
+         and extract(day from t.date) >= 20
+            then date_add(date_trunc(t.date, month), interval 1 month)
+        else t.date
+      end as date
+    , t.date as posted_date
     , t.merchant
 
     -- ATM cash withdrawals are now mapped to the `atm_cash` merchant

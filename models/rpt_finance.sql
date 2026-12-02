@@ -7,6 +7,7 @@ with src as (
 
         -- dimensions
         , t.date
+        , t.posted_date
         , t.merchant
         , t.transaction_type
         , t.category
@@ -38,6 +39,7 @@ with src as (
 
 select
     src.date
+    , src.posted_date
     , src.transaction_type
     , coalesce(src.category, 'Unknown') category
     , coalesce(src.subcategory, 'Unknown') subcategory
@@ -57,3 +59,4 @@ group by
     , 5
     , 6
     , 7
+    , 8

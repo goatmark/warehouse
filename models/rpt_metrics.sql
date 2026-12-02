@@ -37,9 +37,9 @@ with date_vector as (
         fd.date as date
         , abs(sum(case when fd.transaction_type = 'Revenue' then fd.total_amount end)) total_revenue
         , abs(sum(case when fd.transaction_type like '%Tax%' then fd.total_amount end)) total_tax
-        , abs(sum(case when fd.transaction_type = 'Expense' then fd.total_amount end)) total_expenses
-        , abs(sum(case when fd.transaction_type = 'Expense' and coalesce(fd.merchant, '') = '' then fd.total_amount end)) uncategorized_expenses
-        , abs(sum(case when fd.transaction_type = 'Expense' and coalesce(fd.merchant, '') != '' then fd.total_amount end)) categorized_expenses
+        , -sum(case when fd.transaction_type = 'Expense' then fd.total_amount end) total_expenses
+        , -sum(case when fd.transaction_type = 'Expense' and coalesce(fd.merchant, '') = '' then fd.total_amount end) uncategorized_expenses
+        , -sum(case when fd.transaction_type = 'Expense' and coalesce(fd.merchant, '') != '' then fd.total_amount end) categorized_expenses
     from
         {{ref('rpt_finance')}} as fd
     where
