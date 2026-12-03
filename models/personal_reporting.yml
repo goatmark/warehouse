@@ -1,0 +1,55 @@
+version: 2
+
+models:
+  - name: rpt_source_freshness
+    description: >
+      One row per monitored raw source: latest business date, per-source
+      thresholds (days) from the sources YAML, and status ok | warn | error |
+      empty. Read by the admin homepage.
+    columns:
+      - name: source
+        data_tests: [not_null, unique]
+      - name: relation
+        data_tests: [not_null, unique]
+      - name: status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['ok', 'warn', 'error', 'empty']
+      - name: entry
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['loader', 'manual']
+      - name: warn_after_days
+        data_tests: [not_null]
+
+  - name: rpt_personal_series
+    description: /admin/personal chart buckets per grain (day, ISO week, month).
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            columns: ['grain', 'period_start']
+    columns:
+      - name: grain
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['day', 'week', 'month']
+      - name: period_start
+        data_tests: [not_null]
+
+  - name: rpt_personal_kpis
+    description: /admin/personal KPI row, one row per range preset, current vs previous period.
+    columns:
+      - name: range_key
+        data_tests:
+          - not_null
+          - unique
+          - accepted_values:
+              arguments:
+                values: ['30d', '90d', '6m', 'ytd', '1y', 'all']
+      - name: anchor_date
+        data_tests: [not_null]

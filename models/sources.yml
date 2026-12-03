@@ -1,83 +1,63 @@
 version: 2
 
-# Target-state raw layer: models read from the new data_* datasets.
-# The former single `warehouse` source (which fed BOTH life tables and
-# personal-finance tables) is split into `life` (-> data_life) and
-# `finance_personal` (-> data_finance_personal). Website tables move to
-# `website` (-> data_website). Business finance -> data_finance_business.
+# Raw layer: models read from the data_* datasets.
 #
-# Source freshness (Supabase sync safety net)
-# ----------------------------------------------------
-# personal-sync.mjs (goatmark/jarvis, GitHub Actions) runs 3x daily at
-# 09:00, 17:00, 23:00 UTC and stamps `synced_at` (full reload via
-# WRITE_TRUNCATE, so max(synced_at) == last successful sync time).
-# website-sync.mjs syncs data_website tables on the same cadence.
-# mercury_transactions has no `synced_at`; it uses its own
-# purpose-built `loaded_at` TIMESTAMP instead.
-# freshness thresholds: warn after 12h, error after 30h.
-# NOT added to intentionally-static lookup tables (categories, subcategories)
-# nor to tables that are static-in-practice / not currently resynced
-# (exercise_muscles, exercise_loads, blog_posts) — those would false-alarm.
+# Source freshness is keyed on BUSINESS dates (the day a workout, meal,
+# weigh-in or transaction happened), never on synced_at. The loaders do a
+# full reload (WRITE_TRUNCATE) on every run, so max(synced_at) only proves the
+# loader ran; it stays fresh while the data underneath stops moving.
+#
+# Thresholds are per source, in days, sized to how often new business rows
+# are expected. meta.entry says who produces new rows:
+#   loader: an automated feed. An error here fails the dbt build run.
+#   manual: Mark logs it by hand (Notion). Shown on the admin homepage via
+#           dwh_reporting.rpt_source_freshness; does not fail the build.
+# meta.load_stamp names the loader's run stamp, reported alongside as
+# last_loaded_at so a stalled loader and a quiet log are distinguishable.
+#
+# Tables with no business date (lookups and dimensions such as exercises,
+# merchants, categories) carry no freshness: the fact tables loaded by the
+# same job (jarvis personal-sync.mjs) cover a loader stall.
+#
+# rpt_source_freshness reads these definitions from the dbt graph, so this
+# file is the single place a threshold is set.
 sources:
   - name: life
     database: data-warehouse-475122
     schema: data_life
     tables:
       - name: exercises
-        config:
-          loaded_at_field: synced_at
-          freshness:
-            warn_after: {count: 12, period: hour}
-            error_after: {count: 30, period: hour}
-      # exercise_log / recipe_log / shopping_log / weights: rolling activity logs
       - name: exercise_log
         config:
-          loaded_at_field: synced_at
+          loaded_at_field: timestamp(Date)
           freshness:
-            warn_after: {count: 12, period: hour}
-            error_after: {count: 30, period: hour}
-      # exercise_muscles / exercise_loads: synced via GHA personal-sync (3x daily).
-      # Previously stale (Airbyte era, last 2026-04-29) because RLS blocked the anon
-      # key. Fixed 2026-09-29: SUPABASE_KEY GHA secret switched to service role key.
+            warn_after: {count: 4, period: day}
+            error_after: {count: 10, period: day}
+          meta: {entry: manual, business_date: Date, load_stamp: synced_at, surface: /admin/personal}
       - name: exercise_muscles
-        config:
-          loaded_at_field: synced_at
-          freshness:
-            warn_after: {count: 12, period: hour}
-            error_after: {count: 30, period: hour}
       - name: exercise_loads
-        config:
-          loaded_at_field: synced_at
-          freshness:
-            warn_after: {count: 12, period: hour}
-            error_after: {count: 30, period: hour}
       - name: recipe_log
         config:
-          loaded_at_field: synced_at
+          loaded_at_field: timestamp(Date)
           freshness:
-            warn_after: {count: 12, period: hour}
-            error_after: {count: 30, period: hour}
+            warn_after: {count: 7, period: day}
+            error_after: {count: 21, period: day}
+          meta: {entry: manual, business_date: Date, load_stamp: synced_at, surface: /admin/personal}
       - name: recipes
-        config:
-          loaded_at_field: synced_at
-          freshness:
-            warn_after: {count: 12, period: hour}
-            error_after: {count: 30, period: hour}
       - name: shopping_log
         config:
-          loaded_at_field: synced_at
+          loaded_at_field: timestamp(Date)
           freshness:
-            warn_after: {count: 12, period: hour}
-            error_after: {count: 30, period: hour}
+            warn_after: {count: 10, period: day}
+            error_after: {count: 30, period: day}
+          meta: {entry: manual, business_date: Date, load_stamp: synced_at, surface: /admin/personal}
       - name: weights
         config:
-          loaded_at_field: synced_at
+          loaded_at_field: timestamp(Measurement_Date)
           freshness:
-            warn_after: {count: 12, period: hour}
-            error_after: {count: 30, period: hour}
-      # ingredients_clean / ingredient_amounts: ported from the retired
-      # run_personal_models.py legacy script (2026-07-06) — no freshness
-      # config yet, unverified sync cadence.
+            warn_after: {count: 7, period: day}
+            error_after: {count: 21, period: day}
+          meta: {entry: manual, business_date: Measurement_Date, load_stamp: synced_at, surface: /admin/personal}
       - name: ingredients_clean
       - name: ingredient_amounts
 
@@ -85,27 +65,17 @@ sources:
     database: data-warehouse-475122
     schema: data_finance_personal
     tables:
-      # card_transactions: the Tiller -> Sheet -> Supabase -> BQ path.
-      # This is the highest-priority freshness check (silent stall risk).
+      # card_transactions: Tiller -> Sheet -> Supabase -> BQ. Banks post 1 to
+      # 3 days after the swipe, so 4 days without a new posted date is a stall.
       - name: card_transactions
         config:
-          loaded_at_field: synced_at
+          loaded_at_field: timestamp(date)
           freshness:
-            warn_after: {count: 12, period: hour}
-            error_after: {count: 30, period: hour}
+            warn_after: {count: 4, period: day}
+            error_after: {count: 7, period: day}
+          meta: {entry: loader, business_date: date, load_stamp: synced_at, surface: /admin/personal}
       - name: merchants
-        config:
-          loaded_at_field: synced_at
-          freshness:
-            warn_after: {count: 12, period: hour}
-            error_after: {count: 30, period: hour}
       - name: transaction_merchant_maps
-        config:
-          loaded_at_field: synced_at
-          freshness:
-            warn_after: {count: 12, period: hour}
-            error_after: {count: 30, period: hour}
-      # subcategories / categories: intentionally-static lookups — no freshness
       - name: subcategories
       - name: categories
 
@@ -113,24 +83,18 @@ sources:
     database: data-warehouse-475122
     schema: data_website
     tables:
-      # blog_posts: static-in-practice (last synced 2026-02-06) — no freshness
       - name: blog_posts
       - name: users
-        config:
-          loaded_at_field: synced_at
-          freshness:
-            warn_after: {count: 12, period: hour}
-            error_after: {count: 30, period: hour}
 
   - name: finance
     database: data-warehouse-475122
     schema: data_finance_business
     tables:
-      # mercury_transactions has no synced_at; use its own load stamp.
       - name: mercury_transactions
         config:
-          loaded_at_field: loaded_at
+          loaded_at_field: timestamp(date(posted_at))
           freshness:
-            warn_after: {count: 12, period: hour}
-            error_after: {count: 30, period: hour}
+            warn_after: {count: 4, period: day}
+            error_after: {count: 10, period: day}
+          meta: {entry: loader, business_date: posted_at, load_stamp: loaded_at, surface: /admin/finance}
       - name: notion_transactions

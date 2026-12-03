@@ -1,0 +1,24 @@
+name: Python tests
+
+# Unit tests for the loader scripts (tests/test_*.py). Runs on every push and
+# pull request that touches the scripts or their tests.
+on:
+  push:
+    paths: ["scripts/**", "tests/test_*.py", ".github/workflows/python-tests.yml"]
+  pull_request:
+    paths: ["scripts/**", "tests/test_*.py", ".github/workflows/python-tests.yml"]
+  workflow_dispatch:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install loader dependencies
+        run: python -m pip install --retries 5 --timeout 60 pytest requests google-auth google-cloud-bigquery pypdf
+      - name: Run tests
+        run: python -m pytest -q tests

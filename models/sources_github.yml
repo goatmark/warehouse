@@ -1,9 +1,8 @@
 version: 2
 
-# New raw GitHub coding-activity source, loaded by
-# scripts/github_activity_sync.py into the data_github dataset.
-# Kept separate from the legacy `github` source (commits_clean) so the
-# existing dbt models are untouched.
+# Raw GitHub coding activity, loaded daily by scripts/github_activity_sync.py
+# into data_github. Freshness is keyed on the commit's authored date, not on
+# synced_at (see sources.yml).
 sources:
   - name: data_github
     database: data-warehouse-475122
@@ -11,7 +10,9 @@ sources:
     tables:
       - name: commits
         config:
-          loaded_at_field: synced_at
+          loaded_at_field: timestamp(date(authored_at))
+          freshness:
+            warn_after: {count: 3, period: day}
+            error_after: {count: 7, period: day}
+          meta: {entry: loader, business_date: authored_at, load_stamp: synced_at, surface: none}
       - name: repositories
-        config:
-          loaded_at_field: synced_at

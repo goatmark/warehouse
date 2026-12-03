@@ -56,11 +56,12 @@ jobs:
                 job_execution_timeout_seconds: 600
                 job_retries: 1
           PROF
-      # --- Source freshness (Tiller / Supabase sync safety net) ---
-      # Runs BEFORE build so a stalled rolling source (e.g. card_transactions)
-      # is surfaced loudly. continue-on-error keeps the build going; the exit
-      # code is captured and re-checked at the end so a stale source turns the
-      # whole run red (visible) without blocking the build of everything else.
+      # --- Source freshness (business dates, see models/sources.yml) ---
+      # Runs BEFORE build. Thresholds are per source, on the business date
+      # (workout day, posted date, usage date), never on synced_at.
+      # Only sources with meta.entry = loader can turn the run red: a manual
+      # log Mark has not filled in (meta.entry = manual) is reported on the
+      # admin homepage through dwh_reporting.rpt_source_freshness instead.
       - name: dbt source freshness
         id: freshness
         continue-on-error: true
@@ -68,9 +69,25 @@ jobs:
           set +e
           dbt source freshness --profiles-dir . --project-dir . 2>&1 | tee freshness.log
           code=${PIPESTATUS[0]}
+          python - <<'PY' > freshness_gate.txt
+          import json
+          results = json.load(open("target/sources.json"))["results"]
+          manifest = json.load(open("target/manifest.json"))["sources"]
+          bad = []
+          for r in results:
+              node = manifest.get(r["unique_id"], {})
+              meta = {**node.get("meta", {}), **node.get("config", {}).get("meta", {})}
+              if meta.get("entry", "loader") == "loader" and r["status"] in ("error", "runtime error"):
+                  bad.append(f'{node.get("source_name")}.{node.get("name")}={r["status"]}')
+          print(" ".join(bad))
+          PY
+          gate=$(cat freshness_gate.txt)
           echo "freshness_exit=$code" >> "$GITHUB_OUTPUT"
-          if [ "$code" -ne 0 ]; then
-            echo "::warning title=Source freshness::One or more rolling sources are STALE (dbt source freshness exit=$code). Possible Tiller/Supabase sync stall — see freshness.log above."
+          echo "stale_loaders=$gate" >> "$GITHUB_OUTPUT"
+          if [ -n "$gate" ]; then
+            echo "::warning title=Source freshness::Stale loader sources: $gate"
+          elif [ "$code" -ne 0 ]; then
+            echo "Only manual-entry sources are past threshold; see rpt_source_freshness."
           else
             echo "All monitored sources are fresh."
           fi
@@ -108,18 +125,19 @@ jobs:
             target/index.html
           if-no-files-found: warn
 
-      # --- Make a stale source a visibly failed run (after build + lineage) ---
+      # --- Make a stale loader a visibly failed run (after build + lineage) ---
       - name: Flag stale sources
         if: always()
         run: |
           code="${{ steps.freshness.outputs.freshness_exit }}"
+          gate="${{ steps.freshness.outputs.stale_loaders }}"
           if [ -z "$code" ]; then
             echo "::notice title=Freshness not evaluated::An earlier setup step failed; source freshness was not checked."
             exit 0
           fi
-          if [ "$code" != "0" ]; then
-            echo "::error title=Stale source detected::dbt source freshness exit=${{ steps.freshness.outputs.freshness_exit }} — a rolling source (e.g. card_transactions / Tiller path or mercury_transactions) is stale. Build and lineage still completed."
-            echo "## STALE SOURCE DETECTED (freshness exit=${{ steps.freshness.outputs.freshness_exit }})" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$gate" ]; then
+            echo "::error title=Stale loader source::$gate. Build and lineage still completed."
+            echo "## STALE LOADER SOURCE: $gate" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          echo "All monitored sources fresh."
+          echo "All loader sources fresh."
