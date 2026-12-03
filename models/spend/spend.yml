@@ -1,0 +1,62 @@
+version: 2
+
+models:
+  - name: rpt_spend_merchant_monthly
+    description: >
+      Personal card spend, month x category x subcategory x merchant. Expense
+      rows of rpt_finance only. net_spend = gross_spend - credits.
+    columns:
+      - name: month
+        tests: [not_null]
+      - name: category
+        tests: [not_null]
+      - name: subcategory
+        tests: [not_null]
+      - name: merchant
+        tests: [not_null]
+      - name: gross_spend
+        description: Charges (money out), positive.
+        tests: [not_null]
+      - name: credits
+        description: Refunds, reimbursements and statement credits (money back), positive.
+        tests: [not_null]
+      - name: net_spend
+        description: gross_spend - credits. The headline spend figure.
+        tests: [not_null]
+      - name: as_of_date
+        description: Latest transaction posting date in the warehouse.
+        tests: [not_null]
+
+  - name: rpt_spend_monthly
+    description: >
+      Personal card spend, month x category, with month totals on every row.
+      The one read path for monthly and category spend on every surface.
+    columns:
+      - name: month
+        tests: [not_null]
+      - name: category
+        tests: [not_null]
+      - name: gross_spend
+        tests: [not_null]
+      - name: credits
+        tests: [not_null]
+      - name: net_spend
+        tests: [not_null]
+      - name: month_gross_spend
+        tests: [not_null]
+      - name: month_credits
+        tests: [not_null]
+      - name: month_net_spend
+        tests: [not_null]
+      - name: as_of_date
+        tests: [not_null]
+
+  - name: rpt_spend_daily
+    description: Personal card spend per day (gross, credits, net).
+    columns:
+      - name: date
+        tests: [not_null, unique]
+      - name: net_spend
+        tests: [not_null]
+      - name: as_of_date
+        tests: [not_null]

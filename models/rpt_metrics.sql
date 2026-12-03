@@ -37,7 +37,6 @@ with date_vector as (
         fd.date as date
         , abs(sum(case when fd.transaction_type = 'Revenue' then fd.total_amount end)) total_revenue
         , abs(sum(case when fd.transaction_type like '%Tax%' then fd.total_amount end)) total_tax
-        , -sum(case when fd.transaction_type = 'Expense' then fd.total_amount end) total_expenses
         , -sum(case when fd.transaction_type = 'Expense' and coalesce(fd.merchant, '') = '' then fd.total_amount end) uncategorized_expenses
         , -sum(case when fd.transaction_type = 'Expense' and coalesce(fd.merchant, '') != '' then fd.total_amount end) categorized_expenses
     from
@@ -109,7 +108,9 @@ select
     -- Finance Data
     , fd.total_revenue
     , fd.total_tax
-    , fd.total_expenses
+    -- Net spend comes from rpt_spend_daily, the same definition every spend
+    -- report uses (charges minus refunds and credits).
+    , spd.net_spend as total_expenses
     , fd.categorized_expenses
     , fd.uncategorized_expenses
 
@@ -135,6 +136,8 @@ left join exercise_data ed on
     dv.date = ed.date
 left join finance_data fd on
     dv.date = fd.date
+left join {{ ref('rpt_spend_daily') }} spd on
+    dv.date = spd.date
 left join recipe_data rd on
     dv.date = rd.date
 left join shopping_data sd on
