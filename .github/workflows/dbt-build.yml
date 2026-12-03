@@ -2,7 +2,14 @@ name: dbt build (dwh)
 
 on:
   schedule:
-    - cron: "30 */2 * * *"   # every 2 hours at :30 — 30 min after the 2-hourly ingestion so data lands first
+    # One build 30 min after each loader wave: mercury-bq (07, 19 UTC),
+    # personal/website sync + finance-classify (09-10), personal sync (17, 23).
+    - cron: "30 7,10,17,19,23 * * *"
+  # The warehouse's own syncs no longer run dbt themselves; this is the only
+  # dbt build against dwh_reporting, serialized by the concurrency group below.
+  workflow_run:
+    workflows: ["Infrastructure provider costs", "Native hosting billing", "Operational usage metadata"]
+    types: [completed]
   workflow_dispatch:
   repository_dispatch:
     types: [dbt-build]

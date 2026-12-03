@@ -76,4 +76,3 @@ jobs:
                 location: US
                 threads: 4
           EOF
-      - run: dbt build --profiles-dir "$RUNNER_TEMP/dbt" --select +rpt_infrastructure_cost_monthly rpt_llm_monthly rpt_llm_cost_per_token

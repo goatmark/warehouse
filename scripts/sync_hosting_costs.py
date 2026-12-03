@@ -58,8 +58,7 @@ def main():
         '--ownership-output',out/'google_cloud.ownership.jsonl','--readiness-output',out/'google-cloud-readiness.json',
         '--raw-dir',out/'raw/google_cloud')
     load('google_cloud')
-    subprocess.run(['dbt','build','--project-dir',str(ROOT),'--profiles-dir',args.profiles_dir,
-        '--select','+rpt_infrastructure_cost_monthly','rpt_hosting_reconciliation_monthly','+rpt_hosting_source_coverage'],check=True,cwd=ROOT)
+    # dbt runs in dbt-build.yml, triggered when this workflow completes.
     if failed:
         print('Completed with stale vendor data: '+', '.join(failed));raise SystemExit(1)
     print('Native hosting exporters, ownership, reconciliation and financial report completed')

@@ -3,7 +3,7 @@ name: Operational usage metadata
 on:
   schedule:
     # Once a day (Mark, 2026-11-24): no dashboard, job or alert reads this data
-    # between runs. 06:10 UTC lands before the 06:30 dbt build. The mirror-gap
+    # between runs. Completion triggers dbt-build.yml (workflow_run). The mirror-gap
     # check compares timestamps, so it still catches unmetered calls daily.
     - cron: '10 6 * * *'
   workflow_dispatch:
@@ -51,7 +51,3 @@ jobs:
           OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/gcp-dwh.json
         run: python scripts/operational_usage_sync.py --drive
-      - name: Build separate operational facts
-        # Rows already loaded still reach the fact when the mirror check fails the job.
-        if: ${{ !cancelled() }}
-        run: dbt build --profiles-dir "$RUNNER_TEMP/dbt" --select +rpt_infra_operational_usage_daily
